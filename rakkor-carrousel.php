@@ -3,7 +3,7 @@
  * Plugin Name: Rakkor - Carrousel
  * Plugin URI: https://lynxhub.cloud
  * Description: Extension modulaire pour Rakkor ajoutant le widget Bannière / Carrousel automatique : effets indépendants (Classique, Diagonale, CrashZoom, Fondu enchaîné), texte superposé multi-lignes personnalisable, recadrage d'image (focal X/Y + zoom), hauteurs responsive et swipe tactile.
- * Version: 1.2.1
+ * Version: 1.2.2
  * Requires at least: 6.2
  * Requires PHP: 8.0
  * Requires Plugins: rakkor
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RAKKOR_CARROUSEL_VERSION', '1.2.1' );
+define( 'RAKKOR_CARROUSEL_VERSION', '1.2.2' );
 define( 'RAKKOR_CARROUSEL_URL', plugin_dir_url( __FILE__ ) );
 
 class Rakkor_Carrousel_Addon {
@@ -400,7 +400,12 @@ class Rakkor_Carrousel_Addon {
 				$out .= '<div class="rk-carousel__placeholder" aria-hidden="true"><span>' . sprintf( esc_html__( 'Diapositive %d', 'rakkor-carrousel' ), absint( $index + 1 ) ) . '</span></div>';
 			}
 
-			// Optional RichText styled overlay over the image.
+			// Close slide link behind the RichText overlay so inner TinyMCE links are valid and clickable.
+			if ( $has_link ) {
+				$out .= '</a>';
+			}
+
+			// Optional RichText styled overlay above the image & slide link layer.
 			$raw_overlay = trim( (string) $slide['overlayText'] );
 			if ( '' !== $raw_overlay ) {
 				$rendered_overlay = ( false !== strpos( $raw_overlay, '<' ) )
@@ -419,10 +424,6 @@ class Rakkor_Carrousel_Addon {
 				$out .= '<div class="rk-carousel__overlay rk-pos--' . esc_attr( $slide['overlayPosition'] ) . '">';
 				$out .= '<div class="rk-carousel__caption" style="' . esc_attr( $ov_style ) . '">' . $rendered_overlay . '</div>';
 				$out .= '</div>';
-			}
-
-			if ( $has_link ) {
-				$out .= '</a>';
 			}
 
 			$out .= '</div>';

@@ -99,6 +99,19 @@
   -webkit-backdrop-filter: blur(6px);
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
   word-break: break-word;
+  pointer-events: auto;
+}
+
+.rk-carousel__caption a {
+  color: #FBBF24;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.rk-carousel__caption a:hover {
+  color: #FDE047;
 }
 
 .rk-carousel__caption h1,
