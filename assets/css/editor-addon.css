@@ -1,94 +1,107 @@
 /* ==========================================================================
-   Rakkor - Carrousel Editor Add-on: WYSIWYG RichText Toolbar & Surface
+   Rakkor - Carrousel Editor Add-on: Native WordPress TinyMCE + HTML Modal
    ========================================================================== */
-.rk-rt-wrap {
+.rk-rt-preview-box {
+  padding: 8px 10px;
+  border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 10px;
   background: #110E1B;
-  overflow: hidden;
-}
-
-.rk-rt-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 3px;
-  padding: 6px;
-  background: #1E1930;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.rk-rt-btn {
-  min-width: 26px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  background: transparent;
   color: #E2E8F0;
-  font-size: 0.76rem;
-  font-weight: 700;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  max-height: 74px;
+  overflow: hidden;
+  margin-bottom: 6px;
 }
 
-.rk-rt-btn:hover {
-  background: rgba(249, 115, 22, 0.22);
-  border-color: rgba(249, 115, 22, 0.55);
-  color: #FFFFFF;
-}
-
-.rk-rt-select {
-  height: 26px !important;
-  width: auto !important;
-  padding: 2px 6px !important;
-  font-size: 0.74rem !important;
-  border-radius: 6px !important;
-  background: #110E1B !important;
-  color: #F8FAFC !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  cursor: pointer;
-}
-
-.rk-rt-color {
-  width: 26px;
-  height: 26px;
-  padding: 1px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 6px;
-  background: transparent;
-  cursor: pointer;
-}
-
-.rk-rt-sep {
-  width: 1px;
-  height: 18px;
-  background: rgba(255, 255, 255, 0.14);
-  margin: 0 2px;
-}
-
-.rk-rt-editor {
-  min-height: 92px;
-  max-height: 220px;
-  overflow-y: auto;
-  padding: 10px 11px;
-  color: #FFFFFF;
-  font-size: 0.86rem;
-  line-height: 1.45;
-  outline: none;
-}
-
-.rk-rt-editor:empty::before {
-  content: attr(data-placeholder);
+.rk-rt-preview-box:empty::after {
+  content: "Aucun texte superposé sur cette diapositive.";
   color: #64748B;
-  pointer-events: none;
+  font-style: italic;
 }
 
-.rk-rt-editor h2 { font-size: 1.25rem; margin: 0 0 0.35em; }
-.rk-rt-editor h3 { font-size: 1.08rem; margin: 0 0 0.3em; }
-.rk-rt-editor h4 { font-size: 0.96rem; margin: 0 0 0.25em; }
-.rk-rt-editor p  { margin: 0 0 0.4em; }
-.rk-rt-editor ul { margin: 0.25em 0; padding-left: 1.25em; }
+.rk-tmce-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 4, 14, 0.8);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: none;
+  place-items: center;
+  padding: 20px;
+  z-index: 100020;
+}
+
+.rk-tmce-backdrop.is-open {
+  display: grid;
+}
+
+.rk-tmce-modal {
+  width: 100%;
+  max-width: 780px;
+  background: #191528;
+  border: 1px solid rgba(249, 115, 22, 0.5);
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+  color: #F8FAFC;
+}
+
+.rk-tmce-modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.rk-tmce-modal__title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.rk-tmce-modal__body {
+  background: #FFFFFF;
+  border-radius: 10px;
+  padding: 8px;
+  color: #1F2937;
+}
+
+.rk-tmce-modal__body .wp-editor-area {
+  width: 100% !important;
+  min-height: 260px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  color: #111827;
+  background: #F8FAFC;
+}
+
+.rk-tmce-modal__footer {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rk-tmce-modal__hint {
+  font-size: 0.76rem;
+  color: #94A3B8;
+}
+
+.rk-tmce-modal__btns {
+  display: flex;
+  gap: 8px;
+}
+
+/* Keep native TinyMCE dropdowns, color pickers & link modals above our backdrop */
+.mce-floatpanel,
+.mce-popover,
+.mce-tooltip,
+.mce-window,
+#mce-modal-block,
+#wp-link-backdrop,
+#wp-link-wrap {
+  z-index: 100200 !important;
+}

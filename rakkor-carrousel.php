@@ -3,7 +3,7 @@
  * Plugin Name: Rakkor - Carrousel
  * Plugin URI: https://lynxhub.cloud
  * Description: Extension modulaire pour Rakkor ajoutant le widget Bannière / Carrousel automatique : effets indépendants (Classique, Diagonale, CrashZoom, Fondu enchaîné), texte superposé multi-lignes personnalisable, recadrage d'image (focal X/Y + zoom), hauteurs responsive et swipe tactile.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Requires at least: 6.2
  * Requires PHP: 8.0
  * Requires Plugins: rakkor
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RAKKOR_CARROUSEL_VERSION', '1.1.0' );
+define( 'RAKKOR_CARROUSEL_VERSION', '1.2.0' );
 define( 'RAKKOR_CARROUSEL_URL', plugin_dir_url( __FILE__ ) );
 
 class Rakkor_Carrousel_Addon {
@@ -232,6 +232,10 @@ class Rakkor_Carrousel_Addon {
 	}
 
 	public static function enqueue_editor_assets() {
+		if ( function_exists( 'wp_enqueue_editor' ) ) {
+			wp_enqueue_editor();
+		}
+
 		wp_enqueue_style(
 			'rakkor-carousel-core',
 			RAKKOR_CARROUSEL_URL . 'assets/css/carousel-core.css',
@@ -249,7 +253,7 @@ class Rakkor_Carrousel_Addon {
 		wp_enqueue_script(
 			'rakkor-carrousel-editor',
 			RAKKOR_CARROUSEL_URL . 'assets/js/editor-addon.js',
-			array( 'rakkor-editor' ),
+			array( 'rakkor-editor', 'wp-editor' ),
 			RAKKOR_CARROUSEL_VERSION,
 			true
 		);

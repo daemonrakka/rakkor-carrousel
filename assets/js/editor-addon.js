@@ -1,8 +1,7 @@
 /**
- * Rakkor - Carrousel Editor Add-on (v1.1.0)
+ * Rakkor - Carrousel Editor Add-on (v1.2.0)
  * Registers the "carousel" widget into Rakkor Core (window.RakkorEditor) with:
- * - True WYSIWYG RichText editor per slide (H2/H3/H4, Bold, Italic, Underline,
- *   Strike, inline color, inline font size, alignment, bullet list, clear format)
+ * - Native WordPress TinyMCE + HTML (Quicktags) editor modal per slide
  * - Image focal-point cropping (X/Y % + Zoom scale)
  * - Slide repeater (min 3, unlimited), responsive heights, timer & modular effects
  */
@@ -11,7 +10,11 @@
 
   if (!window.RakkorEditor) return;
 
+  const EDITOR_ID = 'rkCarrouselTinymce';
   let previewSlideIdx = 0;
+  let modalEl = null;
+  let activeSlideRef = null;
+  let activeApiRef = null;
 
   function makeDefaultSlide(num) {
     return {
@@ -34,164 +37,122 @@
     };
   }
 
-  /**
-   * Build a clean WYSIWYG RichText editor for a slide's overlay caption.
-   */
-  function buildRichTextEditor(initialValue, onChange, onCommit) {
-    const wrap = document.createElement('div');
-    wrap.className = 'rk-rt-wrap';
+  function ensureModal() {
+    if (modalEl) return modalEl;
 
-    const toolbar = document.createElement('div');
-    toolbar.className = 'rk-rt-toolbar';
+    const backdrop = document.createElement('div');
+    backdrop.className = 'rk-tmce-backdrop';
+    backdrop.id = 'rkTmceBackdrop';
+    backdrop.innerHTML = `
+      <div class="rk-tmce-modal" role="dialog" aria-modal="true" aria-labelledby="rkTmceTitle">
+        <div class="rk-tmce-modal__head">
+          <h3 class="rk-tmce-modal__title" id="rkTmceTitle">Éditeur TinyMCE / HTML — Texte superposé</h3>
+          <button type="button" class="rk-mini-btn" id="rkTmceClose" title="Fermer">✕</button>
+        </div>
+        <div class="rk-tmce-modal__body">
+          <textarea id="${EDITOR_ID}" rows="10"></textarea>
+        </div>
+        <div class="rk-tmce-modal__footer">
+          <span class="rk-tmce-modal__hint">Utilisez les onglets <strong>Visuel</strong> (TinyMCE) ou <strong>Texte</strong> (HTML brut).</span>
+          <div class="rk-tmce-modal__btns">
+            <button type="button" class="rk-btn" id="rkTmceClear">Vider</button>
+            <button type="button" class="rk-btn" id="rkTmceCancel">Annuler</button>
+            <button type="button" class="rk-btn rk-btn--primary" id="rkTmceApply">Appliquer</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
 
-    const editor = document.createElement('div');
-    editor.className = 'rk-rt-editor';
-    editor.contentEditable = 'true';
-    editor.setAttribute('data-placeholder', 'Saisissez un titre, sous-titre ou texte mis en forme…');
+    backdrop.querySelector('#rkTmceClose').onclick = closeTinyMCEModal;
+    backdrop.querySelector('#rkTmceCancel').onclick = closeTinyMCEModal;
+    backdrop.querySelector('#rkTmceClear').onclick = () => {
+      if (window.tinymce && window.tinymce.get(EDITOR_ID)) {
+        window.tinymce.get(EDITOR_ID).setContent('');
+      }
+      const ta = document.getElementById(EDITOR_ID);
+      if (ta) ta.value = '';
+    };
+    backdrop.querySelector('#rkTmceApply').onclick = () => {
+      let html = '';
+      if (window.wp && window.wp.editor && typeof window.wp.editor.getContent === 'function') {
+        html = window.wp.editor.getContent(EDITOR_ID) || '';
+      } else {
+        const ta = document.getElementById(EDITOR_ID);
+        html = ta ? ta.value : '';
+      }
+      if (activeSlideRef && activeApiRef) {
+        activeSlideRef.overlayText = html.trim();
+        activeApiRef.pushHistory();
+        activeApiRef.renderAll();
+      }
+      closeTinyMCEModal();
+    };
 
-    // Convert legacy plain text with newlines to HTML paragraphs cleanly.
-    const raw = String(initialValue || '');
-    if (raw && raw.indexOf('<') === -1) {
-      editor.innerHTML = raw.replace(/\n/g, '<br>');
-    } else {
-      editor.innerHTML = raw;
+    modalEl = backdrop;
+    return modalEl;
+  }
+
+  function destroyTinyMCEInstance() {
+    try {
+      if (window.wp && window.wp.editor && typeof window.wp.editor.remove === 'function') {
+        window.wp.editor.remove(EDITOR_ID);
+      } else if (window.tinymce && window.tinymce.get(EDITOR_ID)) {
+        window.tinymce.get(EDITOR_ID).remove();
+      }
+    } catch (e) {}
+  }
+
+  function closeTinyMCEModal() {
+    destroyTinyMCEInstance();
+    if (modalEl) {
+      modalEl.classList.remove('is-open');
+    }
+    activeSlideRef = null;
+    activeApiRef = null;
+  }
+
+  function openTinyMCEModal(slide, slideIndex, api) {
+    const backdrop = ensureModal();
+    destroyTinyMCEInstance();
+
+    activeSlideRef = slide;
+    activeApiRef = api;
+    previewSlideIdx = slideIndex;
+
+    const titleEl = backdrop.querySelector('#rkTmceTitle');
+    if (titleEl) {
+      titleEl.textContent = `Éditeur TinyMCE / HTML — Diapositive #${slideIndex + 1}`;
     }
 
-    let savedRange = null;
-    const saveSelection = () => {
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)) {
-        savedRange = sel.getRangeAt(0).cloneRange();
-      }
-    };
-    const restoreSelection = () => {
-      editor.focus();
-      if (savedRange) {
-        const sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(savedRange);
-      }
-    };
+    const ta = document.getElementById(EDITOR_ID);
+    const raw = String(slide.overlayText || '');
+    ta.value = raw && raw.indexOf('<') === -1 ? raw.replace(/\n/g, '<br>') : raw;
 
-    const sync = (commit) => {
-      const html = editor.innerHTML.trim();
-      const cleaned = html === '<br>' || html === '<div><br></div>' ? '' : html;
-      onChange(cleaned);
-      if (commit) onCommit();
-    };
+    backdrop.classList.add('is-open');
 
-    const exec = (cmd, val = null) => {
-      restoreSelection();
-      document.execCommand(cmd, false, val);
-      saveSelection();
-      sync(true);
-    };
-
-    // Block format selector (P, H2, H3, H4)
-    const blockSel = document.createElement('select');
-    blockSel.className = 'rk-rt-select';
-    blockSel.title = 'Style de bloc';
-    [
-      ['P', 'Paragraphe'],
-      ['H2', 'Titre H2'],
-      ['H3', 'Titre H3'],
-      ['H4', 'Titre H4'],
-    ].forEach(([tag, label]) => {
-      const o = document.createElement('option');
-      o.value = tag;
-      o.textContent = label;
-      blockSel.appendChild(o);
-    });
-    blockSel.onchange = () => {
-      exec('formatBlock', '<' + blockSel.value + '>');
-    };
-    toolbar.appendChild(blockSel);
-
-    // Inline font size selector on selection
-    const sizeSel = document.createElement('select');
-    sizeSel.className = 'rk-rt-select';
-    sizeSel.title = 'Taille sur la sélection';
-    [
-      ['', 'Taille'],
-      ['14px', '14px'],
-      ['18px', '18px'],
-      ['24px', '24px'],
-      ['32px', '32px'],
-      ['44px', '44px'],
-    ].forEach(([sz, label]) => {
-      const o = document.createElement('option');
-      o.value = sz;
-      o.textContent = label;
-      sizeSel.appendChild(o);
-    });
-    sizeSel.onchange = () => {
-      const px = sizeSel.value;
-      sizeSel.value = '';
-      if (!px) return;
-      restoreSelection();
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
-        const range = sel.getRangeAt(0);
-        const span = document.createElement('span');
-        span.style.fontSize = px;
-        try {
-          range.surroundContents(span);
-        } catch (e) {
-          document.execCommand('insertHTML', false, `<span style="font-size:${px}">${sel.toString()}</span>`);
-        }
-        saveSelection();
-        sync(true);
-      }
-    };
-    toolbar.appendChild(sizeSel);
-
-    const addSep = () => {
-      const sep = document.createElement('span');
-      sep.className = 'rk-rt-sep';
-      toolbar.appendChild(sep);
-    };
-
-    const addBtn = (htmlLabel, title, onClick) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'rk-rt-btn';
-      b.innerHTML = htmlLabel;
-      b.title = title;
-      b.onmousedown = (e) => {
-        e.preventDefault(); // Keep text selection active inside editor
-        saveSelection();
-      };
-      b.onclick = onClick;
-      toolbar.appendChild(b);
-    };
-
-    addSep();
-    addBtn('<strong>B</strong>', 'Gras', () => exec('bold'));
-    addBtn('<em>I</em>', 'Italique', () => exec('italic'));
-    addBtn('<u>U</u>', 'Souligné', () => exec('underline'));
-    addBtn('<s>S</s>', 'Barré', () => exec('strikeThrough'));
-
-    addSep();
-    const colorPicker = document.createElement('input');
-    colorPicker.type = 'color';
-    colorPicker.className = 'rk-rt-color';
-    colorPicker.value = '#FBBF24';
-    colorPicker.title = 'Couleur sur la sélection';
-    colorPicker.onmousedown = () => saveSelection();
-    colorPicker.oninput = () => exec('foreColor', colorPicker.value);
-    toolbar.appendChild(colorPicker);
-
-    addSep();
-    addBtn('•', 'Liste à puces', () => exec('insertUnorderedList'));
-    addBtn('Tx', 'Effacer le formatage', () => exec('removeFormat'));
-
-    editor.addEventListener('keyup', saveSelection);
-    editor.addEventListener('mouseup', saveSelection);
-    editor.addEventListener('input', () => sync(false));
-    editor.addEventListener('blur', () => sync(true));
-
-    wrap.append(toolbar, editor);
-    return wrap;
+    if (window.wp && window.wp.editor && typeof window.wp.editor.initialize === 'function') {
+      window.wp.editor.initialize(EDITOR_ID, {
+        tinymce: {
+          wpautop: true,
+          height: 280,
+          menubar: false,
+          plugins: 'lists,link,textcolor,colorpicker,wordpress,wplink,paste',
+          toolbar1: 'formatselect fontsizeselect | bold italic underline strikethrough | forecolor backcolor',
+          toolbar2: 'alignleft aligncenter alignright | bullist numlist | link unlink | removeformat undo redo',
+          fontsize_formats: '12px 14px 16px 18px 22px 26px 32px 40px 48px 60px',
+          content_style:
+            'body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 16px; line-height: 1.45; color: #FFFFFF; background: #1E1636; padding: 12px; } a { color: #FBBF24; }',
+          setup(editor) {
+            editor.on('init', () => {
+              editor.setContent(ta.value);
+            });
+          },
+        },
+        quicktags: true,
+        mediaButtons: false,
+      });
+    }
   }
 
   window.RakkorEditor.registerWidget('carousel', {
@@ -374,17 +335,22 @@
         mkSub('Recadrage vertical (Y %)', mkRange(slide.cropY ?? 50, 0, 100, 1, (v) => { slide.cropY = Math.round(v); previewSlideIdx = idx; }, '%'));
         mkSub('Zoom recadrage (1.0 à 2.0)', mkRange(slide.cropScale ?? 1.0, 1.0, 2.0, 0.05, (v) => { slide.cropScale = v; previewSlideIdx = idx; }, 'x'));
 
-        // True WYSIWYG RichText Editor
-        const rtEl = buildRichTextEditor(
-          slide.overlayText || '',
-          (html) => {
-            slide.overlayText = html;
-            previewSlideIdx = idx;
-            api.renderCanvas();
-          },
-          () => api.pushHistory()
-        );
-        mkSub('Texte superposé (Éditeur RichText)', rtEl);
+        // TinyMCE + HTML Modal launcher & preview snippet
+        const tmceBox = document.createElement('div');
+        const previewSnippet = document.createElement('div');
+        previewSnippet.className = 'rk-rt-preview-box';
+        const plainPreview = String(slide.overlayText || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        previewSnippet.textContent = plainPreview ? plainPreview.slice(0, 140) : '';
+
+        const openTmceBtn = document.createElement('button');
+        openTmceBtn.type = 'button';
+        openTmceBtn.className = 'rk-btn rk-btn--primary';
+        openTmceBtn.style.cssText = 'width:100%;justify-content:center;font-size:0.78rem;';
+        openTmceBtn.textContent = '✏️ Éditer le texte (TinyMCE / HTML)';
+        openTmceBtn.onclick = () => openTinyMCEModal(slide, idx, api);
+
+        tmceBox.append(previewSnippet, openTmceBtn);
+        mkSub('Texte superposé (TinyMCE / HTML)', tmceBox);
 
         mkSub('Taille de base du bloc (ex. 24px)', mkText(slide.overlayFontSize || '24px', (v) => { slide.overlayFontSize = v; previewSlideIdx = idx; }));
         mkSub('Couleur par défaut', mkColor(slide.overlayColor || '#FFFFFF', (v) => { slide.overlayColor = v; previewSlideIdx = idx; }));
