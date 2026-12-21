@@ -3,7 +3,7 @@
  * Plugin Name: Rakkor - Carrousel
  * Plugin URI: https://lynxhub.cloud
  * Description: Extension modulaire pour Rakkor ajoutant le widget Bannière / Carrousel automatique : effets indépendants (Classique, Diagonale, CrashZoom, Fondu enchaîné), texte superposé multi-lignes personnalisable, recadrage d'image (focal X/Y + zoom), hauteurs responsive et swipe tactile.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Requires at least: 6.2
  * Requires PHP: 8.0
  * Requires Plugins: rakkor
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RAKKOR_CARROUSEL_VERSION', '1.0.0' );
+define( 'RAKKOR_CARROUSEL_VERSION', '1.1.0' );
 define( 'RAKKOR_CARROUSEL_URL', plugin_dir_url( __FILE__ ) );
 
 class Rakkor_Carrousel_Addon {
@@ -113,6 +113,59 @@ class Rakkor_Carrousel_Addon {
 		return self::sanitize_content( is_array( $raw ) ? $raw : array() );
 	}
 
+	/**
+	 * Strict HTML whitelist for RichText overlay captions.
+	 *
+	 * @return array
+	 */
+	public static function get_allowed_overlay_html() {
+		return array(
+			'p'      => array( 'style' => true ),
+			'div'    => array( 'style' => true ),
+			'br'     => array(),
+			'h1'     => array( 'style' => true ),
+			'h2'     => array( 'style' => true ),
+			'h3'     => array( 'style' => true ),
+			'h4'     => array( 'style' => true ),
+			'h5'     => array( 'style' => true ),
+			'h6'     => array( 'style' => true ),
+			'strong' => array( 'style' => true ),
+			'b'      => array( 'style' => true ),
+			'em'     => array( 'style' => true ),
+			'i'      => array( 'style' => true ),
+			'u'      => array( 'style' => true ),
+			's'      => array( 'style' => true ),
+			'span'   => array( 'style' => true ),
+			'font'   => array( 'color' => true, 'size' => true, 'style' => true ),
+			'ul'     => array( 'style' => true ),
+			'ol'     => array( 'style' => true ),
+			'li'     => array( 'style' => true ),
+			'a'      => array(
+				'href'   => true,
+				'target' => true,
+				'rel'    => true,
+				'style'  => true,
+			),
+		);
+	}
+
+	/**
+	 * Sanitize RichText overlay HTML safely.
+	 *
+	 * @param mixed $raw Raw HTML/text.
+	 * @return string
+	 */
+	public static function sanitize_overlay_html( $raw ) {
+		$str = (string) $raw;
+		if ( '' === trim( $str ) ) {
+			return '';
+		}
+		if ( function_exists( 'wp_kses' ) ) {
+			return trim( wp_kses( $str, self::get_allowed_overlay_html() ) );
+		}
+		return trim( strip_tags( $str, '<p><div><br><h1><h2><h3><h4><h5><h6><strong><b><em><i><u><s><span><font><ul><ol><li><a>' ) );
+	}
+
 	public static function sanitize_content( array $raw ) {
 		$slides = array();
 		if ( ! empty( $raw['slides'] ) && is_array( $raw['slides'] ) ) {
@@ -137,8 +190,8 @@ class Rakkor_Carrousel_Addon {
 					'cropX'           => $crop_x,
 					'cropY'           => $crop_y,
 					'cropScale'       => round( $scale, 2 ),
-					'overlayText'     => sanitize_textarea_field( $slide['overlayText'] ?? '' ),
-					'overlayFontSize' => class_exists( 'Rakkor_Sanitizer' ) ? Rakkor_Sanitizer::sanitize_css_length( $slide['overlayFontSize'] ?? '28px', '28px' ) : '28px',
+					'overlayText'     => self::sanitize_overlay_html( $slide['overlayText'] ?? '' ),
+					'overlayFontSize' => class_exists( 'Rakkor_Sanitizer' ) ? Rakkor_Sanitizer::sanitize_css_length( $slide['overlayFontSize'] ?? '24px', '24px' ) : '24px',
 					'overlayWeight'   => $weight,
 					'overlayItalic'   => ! empty( $slide['overlayItalic'] ),
 					'overlayColor'    => class_exists( 'Rakkor_Sanitizer' ) ? Rakkor_Sanitizer::sanitize_css_color( $slide['overlayColor'] ?? '#FFFFFF', '#FFFFFF' ) : '#FFFFFF',
@@ -182,6 +235,13 @@ class Rakkor_Carrousel_Addon {
 		wp_enqueue_style(
 			'rakkor-carousel-core',
 			RAKKOR_CARROUSEL_URL . 'assets/css/carousel-core.css',
+			array( 'rakkor-editor' ),
+			RAKKOR_CARROUSEL_VERSION
+		);
+
+		wp_enqueue_style(
+			'rakkor-carrousel-editor-css',
+			RAKKOR_CARROUSEL_URL . 'assets/css/editor-addon.css',
 			array( 'rakkor-editor' ),
 			RAKKOR_CARROUSEL_VERSION
 		);
@@ -334,8 +394,13 @@ class Rakkor_Carrousel_Addon {
 				$out .= '<div class="rk-carousel__placeholder" aria-hidden="true"><span>' . sprintf( esc_html__( 'Diapositive %d', 'rakkor-carrousel' ), absint( $index + 1 ) ) . '</span></div>';
 			}
 
-			// Optional multi-line styled text overlay over the image.
-			if ( '' !== trim( (string) $slide['overlayText'] ) ) {
+			// Optional RichText styled overlay over the image.
+			$raw_overlay = trim( (string) $slide['overlayText'] );
+			if ( '' !== $raw_overlay ) {
+				$rendered_overlay = ( false !== strpos( $raw_overlay, '<' ) )
+					? self::sanitize_overlay_html( $raw_overlay )
+					: nl2br( esc_html( $raw_overlay ) );
+
 				$ov_style = sprintf(
 					'font-size:%s;font-weight:%s;font-style:%s;color:%s;background-color:%s;text-align:%s;',
 					$slide['overlayFontSize'],
@@ -346,7 +411,7 @@ class Rakkor_Carrousel_Addon {
 					$slide['overlayAlign']
 				);
 				$out .= '<div class="rk-carousel__overlay rk-pos--' . esc_attr( $slide['overlayPosition'] ) . '">';
-				$out .= '<div class="rk-carousel__caption" style="' . esc_attr( $ov_style ) . '">' . nl2br( esc_html( $slide['overlayText'] ) ) . '</div>';
+				$out .= '<div class="rk-carousel__caption" style="' . esc_attr( $ov_style ) . '">' . $rendered_overlay . '</div>';
 				$out .= '</div>';
 			}
 

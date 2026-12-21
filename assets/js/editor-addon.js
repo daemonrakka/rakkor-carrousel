@@ -1,8 +1,10 @@
 /**
- * Rakkor - Carrousel Editor Add-on
- * Registers the "carousel" widget into Rakkor Core (window.RakkorEditor)
- * with slide repeater (min 3, unlimited), multi-line text overlay styling,
- * image focal-point cropping (X/Y + Zoom), responsive heights, timer & effects.
+ * Rakkor - Carrousel Editor Add-on (v1.1.0)
+ * Registers the "carousel" widget into Rakkor Core (window.RakkorEditor) with:
+ * - True WYSIWYG RichText editor per slide (H2/H3/H4, Bold, Italic, Underline,
+ *   Strike, inline color, inline font size, alignment, bullet list, clear format)
+ * - Image focal-point cropping (X/Y % + Zoom scale)
+ * - Slide repeater (min 3, unlimited), responsive heights, timer & modular effects
  */
 (function () {
   'use strict';
@@ -22,14 +24,174 @@
       cropY: 50,
       cropScale: 1.0,
       overlayText: '',
-      overlayFontSize: '28px',
-      overlayWeight: '700',
+      overlayFontSize: '24px',
+      overlayWeight: '600',
       overlayItalic: false,
       overlayColor: '#FFFFFF',
       overlayBg: 'rgba(15, 10, 32, 0.55)',
       overlayPosition: 'bottom-left',
       overlayAlign: 'left',
     };
+  }
+
+  /**
+   * Build a clean WYSIWYG RichText editor for a slide's overlay caption.
+   */
+  function buildRichTextEditor(initialValue, onChange, onCommit) {
+    const wrap = document.createElement('div');
+    wrap.className = 'rk-rt-wrap';
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'rk-rt-toolbar';
+
+    const editor = document.createElement('div');
+    editor.className = 'rk-rt-editor';
+    editor.contentEditable = 'true';
+    editor.setAttribute('data-placeholder', 'Saisissez un titre, sous-titre ou texte mis en forme…');
+
+    // Convert legacy plain text with newlines to HTML paragraphs cleanly.
+    const raw = String(initialValue || '');
+    if (raw && raw.indexOf('<') === -1) {
+      editor.innerHTML = raw.replace(/\n/g, '<br>');
+    } else {
+      editor.innerHTML = raw;
+    }
+
+    let savedRange = null;
+    const saveSelection = () => {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)) {
+        savedRange = sel.getRangeAt(0).cloneRange();
+      }
+    };
+    const restoreSelection = () => {
+      editor.focus();
+      if (savedRange) {
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(savedRange);
+      }
+    };
+
+    const sync = (commit) => {
+      const html = editor.innerHTML.trim();
+      const cleaned = html === '<br>' || html === '<div><br></div>' ? '' : html;
+      onChange(cleaned);
+      if (commit) onCommit();
+    };
+
+    const exec = (cmd, val = null) => {
+      restoreSelection();
+      document.execCommand(cmd, false, val);
+      saveSelection();
+      sync(true);
+    };
+
+    // Block format selector (P, H2, H3, H4)
+    const blockSel = document.createElement('select');
+    blockSel.className = 'rk-rt-select';
+    blockSel.title = 'Style de bloc';
+    [
+      ['P', 'Paragraphe'],
+      ['H2', 'Titre H2'],
+      ['H3', 'Titre H3'],
+      ['H4', 'Titre H4'],
+    ].forEach(([tag, label]) => {
+      const o = document.createElement('option');
+      o.value = tag;
+      o.textContent = label;
+      blockSel.appendChild(o);
+    });
+    blockSel.onchange = () => {
+      exec('formatBlock', '<' + blockSel.value + '>');
+    };
+    toolbar.appendChild(blockSel);
+
+    // Inline font size selector on selection
+    const sizeSel = document.createElement('select');
+    sizeSel.className = 'rk-rt-select';
+    sizeSel.title = 'Taille sur la sélection';
+    [
+      ['', 'Taille'],
+      ['14px', '14px'],
+      ['18px', '18px'],
+      ['24px', '24px'],
+      ['32px', '32px'],
+      ['44px', '44px'],
+    ].forEach(([sz, label]) => {
+      const o = document.createElement('option');
+      o.value = sz;
+      o.textContent = label;
+      sizeSel.appendChild(o);
+    });
+    sizeSel.onchange = () => {
+      const px = sizeSel.value;
+      sizeSel.value = '';
+      if (!px) return;
+      restoreSelection();
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+        const range = sel.getRangeAt(0);
+        const span = document.createElement('span');
+        span.style.fontSize = px;
+        try {
+          range.surroundContents(span);
+        } catch (e) {
+          document.execCommand('insertHTML', false, `<span style="font-size:${px}">${sel.toString()}</span>`);
+        }
+        saveSelection();
+        sync(true);
+      }
+    };
+    toolbar.appendChild(sizeSel);
+
+    const addSep = () => {
+      const sep = document.createElement('span');
+      sep.className = 'rk-rt-sep';
+      toolbar.appendChild(sep);
+    };
+
+    const addBtn = (htmlLabel, title, onClick) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'rk-rt-btn';
+      b.innerHTML = htmlLabel;
+      b.title = title;
+      b.onmousedown = (e) => {
+        e.preventDefault(); // Keep text selection active inside editor
+        saveSelection();
+      };
+      b.onclick = onClick;
+      toolbar.appendChild(b);
+    };
+
+    addSep();
+    addBtn('<strong>B</strong>', 'Gras', () => exec('bold'));
+    addBtn('<em>I</em>', 'Italique', () => exec('italic'));
+    addBtn('<u>U</u>', 'Souligné', () => exec('underline'));
+    addBtn('<s>S</s>', 'Barré', () => exec('strikeThrough'));
+
+    addSep();
+    const colorPicker = document.createElement('input');
+    colorPicker.type = 'color';
+    colorPicker.className = 'rk-rt-color';
+    colorPicker.value = '#FBBF24';
+    colorPicker.title = 'Couleur sur la sélection';
+    colorPicker.onmousedown = () => saveSelection();
+    colorPicker.oninput = () => exec('foreColor', colorPicker.value);
+    toolbar.appendChild(colorPicker);
+
+    addSep();
+    addBtn('•', 'Liste à puces', () => exec('insertUnorderedList'));
+    addBtn('Tx', 'Effacer le formatage', () => exec('removeFormat'));
+
+    editor.addEventListener('keyup', saveSelection);
+    editor.addEventListener('mouseup', saveSelection);
+    editor.addEventListener('input', () => sync(false));
+    editor.addEventListener('blur', () => sync(true));
+
+    wrap.append(toolbar, editor);
+    return wrap;
   }
 
   window.RakkorEditor.registerWidget('carousel', {
@@ -77,10 +239,14 @@
         ? `<img class="rk-carousel__img" src="${esc(activeSlide.url)}" alt="${esc(activeSlide.alt)}" style="object-position:${cx}% ${cy}%;transform-origin:${cx}% ${cy}%;transform:scale(${sc});" />`
         : `<div class="rk-carousel__placeholder"><span>Diapositive #${safeIdx + 1} / ${slides.length} • ${esc(w.content.effect)}${w.content.fadeEnabled ? ' + fade' : ''}</span></div>`;
 
-      const ovText = (activeSlide.overlayText || '').trim();
-      const overlayHtml = ovText
+      const ovRaw = String(activeSlide.overlayText || '').trim();
+      const ovContent = ovRaw
+        ? (ovRaw.indexOf('<') !== -1 ? ovRaw : esc(ovRaw).replace(/\n/g, '<br>'))
+        : '';
+
+      const overlayHtml = ovContent
         ? `<div class="rk-carousel__overlay rk-pos--${esc(activeSlide.overlayPosition || 'bottom-left')}">
-             <div class="rk-carousel__caption" style="font-size:${esc(activeSlide.overlayFontSize || '28px')};font-weight:${esc(activeSlide.overlayWeight || '700')};font-style:${activeSlide.overlayItalic ? 'italic' : 'normal'};color:${esc(activeSlide.overlayColor || '#FFFFFF')};background-color:${esc(activeSlide.overlayBg || 'rgba(15, 10, 32, 0.55)')};text-align:${esc(activeSlide.overlayAlign || 'left')};">${esc(ovText).replace(/\n/g, '<br>')}</div>
+             <div class="rk-carousel__caption" style="font-size:${esc(activeSlide.overlayFontSize || '24px')};font-weight:${esc(activeSlide.overlayWeight || '600')};font-style:${activeSlide.overlayItalic ? 'italic' : 'normal'};color:${esc(activeSlide.overlayColor || '#FFFFFF')};background-color:${esc(activeSlide.overlayBg || 'rgba(15, 10, 32, 0.55)')};text-align:${esc(activeSlide.overlayAlign || 'left')};">${ovContent}</div>
            </div>`
         : '';
 
@@ -97,7 +263,7 @@
     },
 
     renderInspector(body, obj, helpers, api) {
-      const { addField, mkText, mkTextarea, mkColor, mkSelect, mkCheckbox, mkRange } = helpers;
+      const { addField, mkText, mkColor, mkSelect, mkCheckbox, mkRange } = helpers;
 
       if (!Array.isArray(obj.content.slides)) obj.content.slides = [];
       while (obj.content.slides.length < 3) {
@@ -124,7 +290,6 @@
         const lbl = document.createElement('span');
         lbl.textContent = `Diapositive #${idx + 1}`;
         lbl.style.cursor = 'pointer';
-        lbl.title = 'Afficher cette diapositive dans l’aperçu';
         lbl.onclick = () => { previewSlideIdx = idx; api.renderAll(); };
 
         const headActions = document.createElement('div');
@@ -204,33 +369,27 @@
           card.appendChild(f);
         };
 
-        // Image Crop controls (Focal X, Focal Y, Zoom Scale)
+        // Image Crop controls
         mkSub('Recadrage horizontal (X %)', mkRange(slide.cropX ?? 50, 0, 100, 1, (v) => { slide.cropX = Math.round(v); previewSlideIdx = idx; }, '%'));
         mkSub('Recadrage vertical (Y %)', mkRange(slide.cropY ?? 50, 0, 100, 1, (v) => { slide.cropY = Math.round(v); previewSlideIdx = idx; }, '%'));
         mkSub('Zoom recadrage (1.0 à 2.0)', mkRange(slide.cropScale ?? 1.0, 1.0, 2.0, 0.05, (v) => { slide.cropScale = v; previewSlideIdx = idx; }, 'x'));
 
-        // Multi-line Text Overlay controls
-        mkSub('Texte sur l’image (multi-lignes)', mkTextarea(slide.overlayText || '', (v) => { slide.overlayText = v; previewSlideIdx = idx; }));
-        mkSub('Taille du texte (ex. 28px)', mkText(slide.overlayFontSize || '28px', (v) => { slide.overlayFontSize = v; previewSlideIdx = idx; }));
-        mkSub('Graisse', mkSelect(slide.overlayWeight || '700', [
-          ['400', 'Normal (400)'],
-          ['600', 'Semi-gras (600)'],
-          ['700', 'Gras (700)'],
-          ['800', 'Extra-gras (800)'],
-        ], (v) => { slide.overlayWeight = v; previewSlideIdx = idx; }));
+        // True WYSIWYG RichText Editor
+        const rtEl = buildRichTextEditor(
+          slide.overlayText || '',
+          (html) => {
+            slide.overlayText = html;
+            previewSlideIdx = idx;
+            api.renderCanvas();
+          },
+          () => api.pushHistory()
+        );
+        mkSub('Texte superposé (Éditeur RichText)', rtEl);
 
-        const italLbl = document.createElement('label');
-        italLbl.className = 'rk-checkbox';
-        const italChk = document.createElement('input');
-        italChk.type = 'checkbox';
-        italChk.checked = !!slide.overlayItalic;
-        italChk.onchange = () => { slide.overlayItalic = italChk.checked; previewSlideIdx = idx; api.pushHistory(); api.renderCanvas(); };
-        italLbl.append(italChk, document.createTextNode('Texte en italique'));
-        card.appendChild(italLbl);
-
-        mkSub('Couleur du texte', mkColor(slide.overlayColor || '#FFFFFF', (v) => { slide.overlayColor = v; previewSlideIdx = idx; }));
+        mkSub('Taille de base du bloc (ex. 24px)', mkText(slide.overlayFontSize || '24px', (v) => { slide.overlayFontSize = v; previewSlideIdx = idx; }));
+        mkSub('Couleur par défaut', mkColor(slide.overlayColor || '#FFFFFF', (v) => { slide.overlayColor = v; previewSlideIdx = idx; }));
         mkSub('Fond derrière le texte', mkColor(slide.overlayBg || 'rgba(15, 10, 32, 0.55)', (v) => { slide.overlayBg = v; previewSlideIdx = idx; }));
-        mkSub('Position du texte', mkSelect(slide.overlayPosition || 'bottom-left', [
+        mkSub('Position du bloc texte', mkSelect(slide.overlayPosition || 'bottom-left', [
           ['top-left', 'Haut — Gauche'],
           ['top-center', 'Haut — Centre'],
           ['top-right', 'Haut — Droite'],
