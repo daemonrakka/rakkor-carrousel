@@ -132,23 +132,39 @@
     backdrop.classList.add('is-open');
 
     if (window.wp && window.wp.editor && typeof window.wp.editor.initialize === 'function') {
+      const defaults =
+        typeof window.wp.editor.getDefaultSettings === 'function'
+          ? window.wp.editor.getDefaultSettings()
+          : { tinymce: {} };
+
+      const basePlugins = (defaults.tinymce && defaults.tinymce.plugins) || 'lists,paste,tabfocus,textcolor,wordpress,wplink';
+      const pluginSet = Array.from(
+        new Set(
+          String(basePlugins)
+            .split(/[\s,]+/)
+            .concat(['lists', 'textcolor', 'colorpicker', 'hr', 'charmap', 'wordpress', 'wplink'])
+            .filter(Boolean)
+        )
+      ).join(',');
+
       window.wp.editor.initialize(EDITOR_ID, {
-        tinymce: {
+        tinymce: Object.assign({}, defaults.tinymce || {}, {
           wpautop: true,
-          height: 280,
+          height: 300,
           menubar: false,
-          plugins: 'lists,link,textcolor,colorpicker,wordpress,wplink,paste',
-          toolbar1: 'formatselect fontsizeselect | bold italic underline strikethrough | forecolor backcolor',
-          toolbar2: 'alignleft aligncenter alignright | bullist numlist | link unlink | removeformat undo redo',
-          fontsize_formats: '12px 14px 16px 18px 22px 26px 32px 40px 48px 60px',
+          wordpress_adv_hidden: false,
+          plugins: pluginSet,
+          toolbar1: 'formatselect fontselect fontsizeselect | bold italic underline strikethrough | alignleft aligncenter alignright alignjustify',
+          toolbar2: 'forecolor backcolor | bullist numlist blockquote hr | outdent indent | link unlink charmap | removeformat undo redo',
+          fontsize_formats: '12px 14px 16px 18px 20px 24px 28px 32px 40px 48px 60px',
           content_style:
-            'body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 16px; line-height: 1.45; color: #FFFFFF; background: #1E1636; padding: 12px; } a { color: #FBBF24; }',
+            'body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 16px; line-height: 1.45; color: #FFFFFF; background: #1E1636; padding: 12px; } a { color: #FBBF24; } blockquote { border-left: 3px solid #F97316; padding-left: 10px; margin: 8px 0; }',
           setup(editor) {
             editor.on('init', () => {
               editor.setContent(ta.value);
             });
           },
-        },
+        }),
         quicktags: true,
         mediaButtons: false,
       });
